@@ -181,3 +181,11 @@
 .review-admin__head small { font-size: 0.75rem; overflow-wrap: anywhere; }
 .review-admin__stars { margin-left: auto; color: var(--gold); white-space: nowrap; }
 .review-admin__text { margin: 0; white-space: pre-line; font-size: 0.92rem; }
+
+/* ===== Traducción automática ===== */
+.tr-buttons { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 6px; }
+.tr-btn { border: 1px solid var(--line); background: #fff; border-radius: 999px; padding: 3px 10px; font-size: 0.75rem; font-weight: 600; color: var(--ink-2); cursor: pointer; white-space: nowrap; }
+.tr-btn:hover:not(:disabled) { background: var(--tint); border-color: var(--primary); color: var(--primary); }
+.tr-btn:disabled { opacity: 0.45; cursor: not-allowed; }
+.gallery-editor__item .tr-buttons { margin: 0; padding: 0 8px; gap: 4px; }
+.gallery-editor__item .tr-btn { padding: 2px 7px; font-size: 0.7rem; }

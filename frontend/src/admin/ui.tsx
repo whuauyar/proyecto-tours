@@ -1,5 +1,5 @@
-import { createContext, useContext, useRef, useState, type ReactNode } from 'react'
-import { uploadImage } from '../api'
+import { createContext, useContext, useEffect, useRef, useState, type ReactNode } from 'react'
+import { translateTexts, uploadImage } from '../api'
 import { LANG_META } from '../i18n'
 import { LANGS, type Lang, type Tr } from '../types'
 
@@ -257,6 +257,91 @@ export function MissingBadges({ values }: { values: Array<Tr<unknown> | null | u
   return <span className="tr-miss" title="Falta traducir">{miss.map((l) => l.toUpperCase()).join(' · ')}</span>
 }
 
+/* ---------- Traducción automática (ES <-> EN / PT / 中文) ---------- */
+
+const OTHER_LANGS = LANGS.filter((l) => l !== 'es')
+type Go = (from: Lang, to: Lang) => void
+
+/**
+ * Estado y avisos de una traducción en curso. `run` devuelve los textos traducidos
+ * (o null si falló) y avisa con qué servicio se tradujo.
+ */
+function useTranslator() {
+  const toast = useToast()
+  const [busy, setBusy] = useState<string | null>(null)
+  const run = async (texts: string[], from: Lang, to: Lang): Promise<string[] | null> => {
+    setBusy(`${from}>${to}`)
+    try {
+      const r = await translateTexts(texts, from, to)
+      const via = r.provider === 'deepl' ? 'DeepL' : 'MyMemory'
+      toast(`${LANG_META[from].short} → ${LANG_META[to].short}: borrador traducido con ${via}${r.fallback ? ' (DeepL no respondió)' : ''}. Revísalo antes de guardar.`)
+      return r.texts
+    } catch (e) {
+      toast((e as Error).message, 'error')
+      return null
+    } finally {
+      setBusy(null)
+    }
+  }
+  return { busy, run }
+}
+
+/** Mantiene a mano el valor y el onChange más recientes mientras se espera la traducción */
+function useLatest<T>(value: T) {
+  const ref = useRef(value)
+  useEffect(() => { ref.current = value })
+  return ref
+}
+
+const confirmReplace = (to: Lang, hasContent: boolean) =>
+  !hasContent || window.confirm(`Ya hay contenido en ${LANG_META[to].label}. ¿Reemplazarlo por la traducción automática?`)
+
+/**
+ * Botones de traducción de un campo.
+ * En la pestaña Español: ES → EN, ES → PT, ES → 中文.
+ * En las demás: traer del español (ES → idioma) y retorno (idioma → ES).
+ */
+export function TranslateButtons({ lang, has, busy, go }: { lang: Lang; has: (l: Lang) => boolean; busy: string | null; go: Go }) {
+  const pairs: Array<[Lang, Lang]> = lang === 'es' ? OTHER_LANGS.map((l) => ['es', l]) : [['es', lang], [lang, 'es']]
+  return (
+    <span className="tr-buttons">
+      {pairs.map(([from, to]) => {
+        const key = `${from}>${to}`
+        const foreign = from === 'es' ? to : from
+        return (
+          <button
+            key={key} type="button" className="tr-btn" disabled={!!busy || !has(from)}
+            title={has(from) ? `Traducir de ${LANG_META[from].label} a ${LANG_META[to].label}` : `Primero escribe el texto en ${LANG_META[from].label}`}
+            onClick={() => go(from, to)}
+          >
+            {busy === key ? 'Traduciendo…' : <>{LANG_META[foreign].flag} {LANG_META[from].short} → {LANG_META[to].short}</>}
+          </button>
+        )
+      })}
+    </span>
+  )
+}
+
+/** Traducción de un valor de texto simple (lo usan TrInput y los textos alternativos de la galería) */
+export function useTrText(value: Tr | undefined, onChange: (v: Tr) => void, maxLength?: number) {
+  const { busy, run } = useTranslator()
+  const toast = useToast()
+  const latest = useLatest({ value, onChange })
+  const go: Go = async (from, to) => {
+    const text = (value?.[from] ?? '').trim()
+    if (!text || !confirmReplace(to, !!value?.[to]?.trim())) return
+    const out = await run([text], from, to)
+    if (!out) return
+    let result = out[0]
+    if (maxLength && result.length > maxLength) {
+      result = result.slice(0, maxLength)
+      toast(`La traducción superaba los ${maxLength} caracteres y se recortó: revísala.`, 'error')
+    }
+    latest.current.onChange({ ...latest.current.value, [to]: result })
+  }
+  return { busy, go, has: (l: Lang) => !!value?.[l]?.trim() }
+}
+
 /** Campo de texto traducible (edita el idioma activo) */
 export function TrInput({ label, value, onChange, lang, multiline = false, rows = 3, required = false, hint, maxLength }: {
   label: string; value: Tr | undefined; onChange: (v: Tr) => void; lang: Lang
@@ -265,12 +350,14 @@ export function TrInput({ label, value, onChange, lang, multiline = false, rows 
   const v = value ?? {}
   const set = (text: string) => onChange({ ...v, [lang]: text })
   const ref = lang !== 'es' ? v.es : undefined
+  const tr = useTrText(value, onChange, maxLength)
   return (
     <label className="field">
       <span className="field-label">{label} <span className="lang-chip">{LANG_META[lang].short}</span></span>
       {multiline
         ? <textarea rows={rows} value={v[lang] ?? ''} maxLength={maxLength} required={required && lang === 'es'} onChange={(e) => set(e.target.value)} lang={LANG_META[lang].locale} />
         : <input value={v[lang] ?? ''} maxLength={maxLength} required={required && lang === 'es'} onChange={(e) => set(e.target.value)} lang={LANG_META[lang].locale} />}
+      <TranslateButtons lang={lang} has={tr.has} busy={tr.busy} go={tr.go} />
       {ref && <small className="ref-text" title="Texto en español como referencia">ES: {ref.length > 160 ? ref.slice(0, 160) + '…' : ref}</small>}
       {hint && <small className="muted">{hint}</small>}
     </label>
@@ -282,6 +369,15 @@ export function TrList({ value, onChange, lang }: { value: Tr<string[]> | undefi
   const v = value ?? {}
   const items = v[lang] ?? []
   const es = v.es ?? []
+  const { busy, run } = useTranslator()
+  const latest = useLatest({ value, onChange })
+  const clean = (l: Lang) => (v[l] ?? []).map((x) => x.trim()).filter(Boolean)
+  const go: Go = async (from, to) => {
+    const source = clean(from)
+    if (!source.length || !confirmReplace(to, clean(to).length > 0)) return
+    const out = await run(source, from, to)
+    if (out) latest.current.onChange({ ...latest.current.value, [to]: out })
+  }
   return (
     <>
       {lang !== 'es' && items.length === 0 && es.length > 0 && (
@@ -290,6 +386,7 @@ export function TrList({ value, onChange, lang }: { value: Tr<string[]> | undefi
         </button>
       )}
       <ListEditor value={items} onChange={(list) => onChange({ ...v, [lang]: list })} />
+      <TranslateButtons lang={lang} has={(l) => clean(l).length > 0} busy={busy} go={go} />
       {lang !== 'es' && es.length > 0 && <small className="ref-text">ES: {es.join(' · ')}</small>}
     </>
   )
@@ -299,6 +396,16 @@ export function TrItinerary({ value, onChange, lang }: { value: Tr<Day[]> | unde
   const v = value ?? {}
   const days = v[lang] ?? []
   const es = v.es ?? []
+  const { busy, run } = useTranslator()
+  const latest = useLatest({ value, onChange })
+  const clean = (l: Lang) => (v[l] ?? []).filter((d) => d.title.trim())
+  const go: Go = async (from, to) => {
+    const source = clean(from)
+    if (!source.length || !confirmReplace(to, clean(to).length > 0)) return
+    const out = await run(source.flatMap((d) => [d.title, d.description ?? '']), from, to)
+    if (!out) return
+    latest.current.onChange({ ...latest.current.value, [to]: source.map((_, i) => ({ title: out[i * 2], description: out[i * 2 + 1] })) })
+  }
   return (
     <>
       {lang !== 'es' && days.length === 0 && es.length > 0 && (
@@ -307,6 +414,7 @@ export function TrItinerary({ value, onChange, lang }: { value: Tr<Day[]> | unde
         </button>
       )}
       <ItineraryEditor value={days} onChange={(list) => onChange({ ...v, [lang]: list })} />
+      <TranslateButtons lang={lang} has={(l) => clean(l).length > 0} busy={busy} go={go} />
     </>
   )
 }

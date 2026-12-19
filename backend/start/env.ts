@@ -49,6 +49,9 @@ export default await Env.create(new URL('../', import.meta.url), {
   SITE_URL: Env.schema.string.optional(),
   /** Inicio de sesión con Google para dejar reseñas (Client ID de Google Cloud) */
   GOOGLE_CLIENT_ID: Env.schema.string.optional(),
+  /** Traducción automática del panel: DeepL si hay clave; si no, MyMemory (gratis) */
+  DEEPL_API_KEY: Env.schema.string.optional(),
+  MYMEMORY_EMAIL: Env.schema.string.optional(),
   /** Crear tours/categorías de ejemplo si la base está vacía (default: true) */
   SEED_DEMO: Env.schema.boolean.optional(),
 })

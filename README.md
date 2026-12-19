@@ -142,6 +142,24 @@ copiar *Phone number ID* y generar token permanente (usuario de sistema en Busin
 Webhook: URL `https://<backend>/webhooks/whatsapp`, token de verificación = `WHATSAPP_VERIFY_TOKEN`,
 suscribir el campo `messages`.
 
+## Traducción automática en el panel (DeepL / MyMemory)
+
+Cada campo traducible del panel (textos, listas, itinerario y texto alternativo de la galería) tiene botones de traducción:
+
+- En la pestaña **Español**: `ES → EN`, `ES → PT`, `ES → 中文`.
+- En las demás pestañas: traer del español (`ES → EN`) y **retorno** (`EN → ES`), igual para PT y 中文.
+
+El resultado es un **borrador**: se escribe en el campo, pero no se guarda hasta presionar "Guardar". Si el campo de destino ya tiene texto, pide confirmación antes de reemplazarlo. Los saltos de línea y párrafos se conservan.
+
+El panel llama a `POST /api/admin/translate` (`{ texts, source, target }`, requiere sesión de administrador); las claves nunca llegan al navegador. Variables del servicio `backend`:
+
+| Variable | Efecto |
+|---|---|
+| `DEEPL_API_KEY` | Usa DeepL (plan Free: 500 000 caracteres/mes; las claves Free terminan en `:fx`). Si DeepL falla o se agota, se usa MyMemory y el aviso lo indica. |
+| `MYMEMORY_EMAIL` | Opcional. Sin DeepL se usa MyMemory: 5 000 caracteres/día anónimo, 50 000 con un correo. |
+
+Sin ninguna variable funciona con MyMemory anónimo, que alcanza para probar pero no para traducir el catálogo (un tour completo a 3 idiomas consume varios miles de caracteres). Pruebas: `node ace test unit`.
+
 ## Reseñas con Google (inicio de sesión)
 
 1. console.cloud.google.com → crea un proyecto → *APIs y servicios* → *Pantalla de consentimiento de OAuth* (tipo Externo, nombre de la agencia, correo de soporte) → publicar.
@@ -166,14 +184,13 @@ El servidor valida cada token con Google y comprueba que fue emitido para este I
 
 Pública: `GET /api/settings`, `GET /api/navigation` (destinos, tipos, páginas), `GET /api/destinations/:slug`, `GET /api/tours?destination=&category=&duration=day|multi&sort=price_asc|price_desc|duration&featured=1&q=`, `GET /api/tours/:slug` (incluye relacionados), `GET /api/faqs`, `GET /api/pages/:slug`, `POST /api/inquiries`, `GET|POST /api/reviews`, `POST /api/auth/login`, `GET /media/*`.
 
-Admin (Bearer token): `/api/admin/tours` (CRUD) + `PATCH /api/admin/tours/:id/quick` (precios/estado), CRUD de `/api/admin/destinations`, `/api/admin/categories`, `/api/admin/pages`, `/api/admin/faqs`, `POST /api/admin/uploads`, `GET|PUT /api/admin/settings`, `/api/admin/inquiries`, `GET /api/admin/reviews` + `PATCH|DELETE /api/admin/reviews/:id`, `PUT /api/admin/auth/password`.
+Admin (Bearer token): `/api/admin/tours` (CRUD) + `PATCH /api/admin/tours/:id/quick` (precios/estado), CRUD de `/api/admin/destinations`, `/api/admin/categories`, `/api/admin/pages`, `/api/admin/faqs`, `POST /api/admin/uploads`, `POST /api/admin/translate`, `GET|PUT /api/admin/settings`, `/api/admin/inquiries`, `GET /api/admin/reviews` + `PATCH|DELETE /api/admin/reviews/:id`, `PUT /api/admin/auth/password`.
 
 Búsqueda (`q`): cada palabra debe aparecer al inicio de una palabra del título, resumen, ubicación, destino o tipo, sin importar tildes ni mayúsculas; los que coinciden en el título salen primero.
 
 ## Pendientes sugeridos
 
 - **Traducción profesional**: los textos de ejemplo en portugués y chino son de referencia; antes de publicar, que los revise un nativo (el chino, sobre todo, en nombres de lugares).
-- Botón de traducción automática en el panel (DeepL / Google) como borrador para el traductor.
 
 - Pagos en línea (Niubiz / Izipay / Culqi) y reservas con fecha.
 - Aviso por correo o WhatsApp cuando llega una consulta.

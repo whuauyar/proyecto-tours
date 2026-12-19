@@ -1,4 +1,6 @@
 /** Cliente HTTP mínimo para la API de AdonisJS */
+import type { Lang } from './types'
+
 export const API_URL = (import.meta.env.VITE_API_URL || 'http://localhost:3333').replace(/\/$/, '')
 
 const TOKEN_KEY = 'tours_admin_token'
@@ -60,4 +62,22 @@ export async function uploadImage(file: File, folder = 'uploads'): Promise<{ key
   fd.append('file', file)
   fd.append('folder', folder)
   return api('/api/admin/uploads', { method: 'POST', body: fd })
+}
+
+export type TranslateInfo = { provider: 'deepl' | 'mymemory'; fallback: boolean }
+
+/**
+ * Traduce textos entre el español y otro idioma (borrador automático).
+ * Devuelve la lista en el mismo orden; los textos vacíos se devuelven vacíos sin consumir cupo.
+ */
+export async function translateTexts(texts: string[], source: Lang, target: Lang): Promise<TranslateInfo & { texts: string[] }> {
+  const filled = texts.map((t, i) => [t, i] as const).filter(([t]) => t.trim())
+  if (!filled.length) return { texts: texts.map(() => ''), provider: 'mymemory', fallback: false }
+  const r = await api<TranslateInfo & { texts: string[] }>('/api/admin/translate', {
+    method: 'POST',
+    json: { texts: filled.map(([t]) => t), source, target },
+  })
+  const out = texts.map(() => '')
+  filled.forEach(([, i], k) => { out[i] = r.texts[k] ?? '' })
+  return { ...r, texts: out }
 }

@@ -4,7 +4,8 @@ import { api, ApiError, uploadImage } from '../api'
 import { trValue } from '../i18n'
 import { useFetch, useSite } from '../site'
 import type { Category, Destination, Faq, Lang, Tour, TourImage } from '../types'
-import { Field, ImageInput, LangTabs, TrInput, TrItinerary, TrList, missingLangs, useToast } from './ui'
+import type { Tr } from '../types'
+import { Field, ImageInput, LangTabs, TrInput, TrItinerary, TrList, TranslateButtons, missingLangs, useToast, useTrText } from './ui'
 
 type Form = Omit<Tour, 'id' | 'slug' | 'category' | 'destination' | 'coverUrl' | 'discountPercent' | 'related'> & {
   slug?: string
@@ -17,6 +18,17 @@ const EMPTY: Form = {
   price: 0, offerPrice: null, childPrice: null, currency: 'USD', difficulty: 'moderada', groupType: 'compartido',
   rating: null, reviewsCount: 0, location: '', coverKey: null, coverUrl: null, isFeatured: false, isActive: true,
   sortOrder: 0, images: [], faqs: [],
+}
+
+/** Texto alternativo de una foto de la galería, con sus botones de traducción */
+function AltInput({ value, onChange, lang }: { value: Tr | undefined; onChange: (v: Tr) => void; lang: Lang }) {
+  const tr = useTrText(value, onChange, 200)
+  return (
+    <>
+      <input placeholder={`Texto alternativo (${lang.toUpperCase()})`} value={value?.[lang] ?? ''} onChange={(e) => onChange({ ...value, [lang]: e.target.value })} />
+      <TranslateButtons lang={lang} has={tr.has} busy={tr.busy} go={tr.go} />
+    </>
+  )
 }
 
 const num = (v: unknown) => (v === '' || v === null || v === undefined ? null : Number(v))
@@ -227,8 +239,7 @@ export default function TourForm() {
           {f.images?.map((img, i) => (
             <div key={img.imageKey} className="gallery-editor__item">
               <img src={img.url ?? ''} alt="" />
-              <input placeholder={`Texto alternativo (${lang.toUpperCase()})`} value={img.alt?.[lang] ?? ''}
-                onChange={(e) => set('images', f.images!.map((x, j) => (j === i ? { ...x, alt: { ...x.alt, [lang]: e.target.value } } : x)))} />
+              <AltInput lang={lang} value={img.alt} onChange={(alt) => setF((x) => ({ ...x, images: (x.images ?? []).map((y) => (y.imageKey === img.imageKey ? { ...y, alt } : y)) }))} />
               <div className="gallery-editor__actions">
                 <button type="button" className="icon-btn" onClick={() => moveImg(i, -1)} title="Mover a la izquierda">←</button>
                 <button type="button" className="icon-btn" onClick={() => moveImg(i, 1)} title="Mover a la derecha">→</button>

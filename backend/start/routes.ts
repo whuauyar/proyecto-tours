@@ -11,6 +11,7 @@ const MediaController = () => import('#controllers/media_controller')
 const WhatsappController = () => import('#controllers/whatsapp_controller')
 const AuthController = () => import('#controllers/auth_controller')
 const UploadsController = () => import('#controllers/admin/uploads_controller')
+const TranslateController = () => import('#controllers/admin/translate_controller')
 const CategoriesController = () => import('#controllers/admin/categories_controller')
 const DestinationsController = () => import('#controllers/admin/destinations_controller')
 const PagesController = () => import('#controllers/admin/pages_controller')
@@ -55,6 +56,7 @@ router
     router.put('auth/password', [AuthController, 'changePassword'])
 
     router.post('uploads', [UploadsController, 'store'])
+    router.post('translate', [TranslateController, 'store'])
 
     router.resource('destinations', DestinationsController).apiOnly()
     router.resource('categories', CategoriesController).apiOnly()
